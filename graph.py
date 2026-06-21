@@ -63,18 +63,31 @@ researcher_agent = create_react_agent(llm, tools=[search_web])
 coder_agent = create_react_agent(llm, tools=[run_python])
 
 
+# def researcher_node(state: AgentState) -> dict:
+#     result = researcher_agent.invoke({"messages": state["messages"]})
+#     last_message = result["messages"][-1]
+#     # Forwarded as a HumanMessage so the conversation doesn't end on an
+#     # assistant turn before it's handed back to the Supervisor.
+#     return {"messages": [HumanMessage(content=last_message.content, name="Researcher")]}
+
+
+# def coder_node(state: AgentState) -> dict:
+#     result = coder_agent.invoke({"messages": state["messages"]})
+#     last_message = result["messages"][-1]
+#     return {"messages": [HumanMessage(content=last_message.content, name="Coder")]}
+
 def researcher_node(state: AgentState) -> dict:
     result = researcher_agent.invoke({"messages": state["messages"]})
     last_message = result["messages"][-1]
-    # Forwarded as a HumanMessage so the conversation doesn't end on an
-    # assistant turn before it's handed back to the Supervisor.
-    return {"messages": [HumanMessage(content=last_message.content, name="Researcher")]}
+    content = last_message.content or "No result returned."  # fallback
+    return {"messages": [HumanMessage(content=content, name="Researcher")]}
 
 
 def coder_node(state: AgentState) -> dict:
     result = coder_agent.invoke({"messages": state["messages"]})
     last_message = result["messages"][-1]
-    return {"messages": [HumanMessage(content=last_message.content, name="Coder")]}
+    content = last_message.content or "No result returned."  # fallback
+    return {"messages": [HumanMessage(content=content, name="Coder")]}
 
 
 # ---------------------------------------------------------------------------
@@ -97,11 +110,20 @@ SUPERVISOR_PROMPT = (
 supervisor_llm = llm.with_structured_output(RouteResponse)
 
 
+# def supervisor_node(state: AgentState) -> dict:
+#     messages = [{"role": "system", "content": SUPERVISOR_PROMPT}] + state["messages"]
+#     response = supervisor_llm.invoke(messages)
+#     return {"next": response["next"]}
+
 def supervisor_node(state: AgentState) -> dict:
-    messages = [{"role": "system", "content": SUPERVISOR_PROMPT}] + state["messages"]
+    # Filter out messages with empty or whitespace-only content
+    valid_messages = [
+        m for m in state["messages"]
+        if hasattr(m, "content") and m.content and str(m.content).strip()
+    ]
+    messages = [{"role": "system", "content": SUPERVISOR_PROMPT}] + valid_messages
     response = supervisor_llm.invoke(messages)
     return {"next": response["next"]}
-
 
 # ---------------------------------------------------------------------------
 # Graph
